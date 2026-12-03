@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { API_URL, DEMO_PASSWORD, login, nextMonday } from "./helpers";
+import { API_URL, DEMO_PASSWORD, formatDate, login, nextWorkday } from "./helpers";
 
 /**
  * Smoke E2E: pacjent przechodzi cały kreator rezerwacji
@@ -38,9 +38,25 @@ test("pacjent rezerwuje wizytę przez kreator", async ({ page, request }) => {
     await page.getByRole("button", { name: /Anna Kowalska/ }).click();
     await page.getByRole("button", { name: "Dalej" }).click();
 
-    await page.locator('input[type="date"]').fill(nextMonday());
+    // Lekarz może mieć urlop — szukamy pierwszego dnia roboczego z wolnymi
+    // terminami zamiast zakładać sztywno jedną datę.
+    const dateInput = page.locator('input[type="date"]');
     const slot = page.getByRole("button", { name: /^\d{1,2}:\d{2}$/ }).first();
-    await expect(slot).toBeVisible();
+    const noSlotsInfo = page.getByText("Brak wolnych terminów");
+    const day = nextWorkday();
+    let found = false;
+    for (let attempt = 0; attempt < 15 && !found; attempt += 1) {
+      await dateInput.fill(formatDate(day));
+      await expect(slot.or(noSlotsInfo)).toBeVisible();
+      found = await slot.isVisible();
+      if (!found) {
+        day.setDate(day.getDate() + 1);
+        while (day.getDay() === 0 || day.getDay() === 6) {
+          day.setDate(day.getDate() + 1);
+        }
+      }
+    }
+    expect(found, "brak wolnych terminów w ciągu 15 prób").toBeTruthy();
     await slot.click();
     await page.getByRole("button", { name: "Dalej" }).click();
 

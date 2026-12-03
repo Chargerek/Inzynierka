@@ -17,6 +17,7 @@
 **/.next/
 **/out/
 **/*.tsbuildinfo
+
 # Uploads (keep folder via .gitkeep)
 apps/api/uploads/*
 !apps/api/uploads/.gitkeep
@@ -32,7 +33,6 @@ Thumbs.db
 # Docker
 *.pid
 
-# Plans
-gotowy_plan.md
-założenia_dotychczas.md
+# Plans / notes
 Plan.md
+notes.md

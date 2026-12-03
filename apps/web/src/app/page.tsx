@@ -30,7 +30,7 @@ export default function Home() {
             Umów wizytę u dermatologa w kilka minut
           </h1>
           <p className="max-w-xl text-base leading-7 text-zinc-600">
-            Rezerwuj konsultacje i zabiegi online, śledź historie wizyt i miej
+            Rezerwuj konsultacje i zabiegi online, śledź historię wizyt i miej
             dokumentację skóry zawsze pod ręką.
           </p>
           <div className="flex flex-col gap-3 sm:flex-row">

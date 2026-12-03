@@ -4,9 +4,16 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useAuth, useAuthorizedFetch } from "@/features/auth/auth-context";
 import { RoleGuard } from "@/features/auth/role-guard";
+import {
+  APPOINTMENT_STATUS_CLASSES,
+  APPOINTMENT_STATUS_LABELS,
+  ATTENDANCE_CLASSES,
+  ATTENDANCE_LABELS,
+} from "@/features/appointments/appointment-status";
 import { AvailabilityEditor } from "@/features/availability/availability-editor";
 import { PatientRecords } from "@/features/findings/patient-records";
 import { ServicesManager } from "@/features/services/services-manager";
+import { TimeOffManager } from "@/features/time-off/time-off-manager";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
   addDays,
@@ -15,20 +22,6 @@ import {
   toLocalDateString,
 } from "@/lib/format";
 import type { Appointment, Doctor } from "@/lib/types";
-
-const STATUS_LABELS: Record<Appointment["status"], string> = {
-  pending: "Oczekująca",
-  confirmed: "Potwierdzona",
-  cancelled: "Odwołana",
-  completed: "Zrealizowana",
-};
-
-const STATUS_CLASSES: Record<Appointment["status"], string> = {
-  pending: "bg-amber-100 text-amber-800",
-  confirmed: "bg-violet-100 text-violet-800",
-  cancelled: "bg-red-100 text-red-700",
-  completed: "bg-zinc-100 text-zinc-600",
-};
 
 export default function DoctorPanelPage() {
   return (
@@ -41,7 +34,7 @@ export default function DoctorPanelPage() {
 function DoctorPanel() {
   const { user } = useAuth();
   const [tab, setTab] = useState<
-    "kalendarz" | "dostepnosc" | "kartoteka" | "cennik"
+    "kalendarz" | "dostepnosc" | "urlopy" | "kartoteka" | "cennik"
   >("kalendarz");
   const [doctor, setDoctor] = useState<Doctor | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +67,7 @@ function DoctorPanel() {
               [
                 { id: "kalendarz", label: "Kalendarz" },
                 { id: "dostepnosc", label: "Dostępność" },
+                { id: "urlopy", label: "Urlopy" },
                 { id: "kartoteka", label: "Kartoteka" },
                 { id: "cennik", label: "Cennik" },
               ] as const
@@ -105,6 +99,8 @@ function DoctorPanel() {
           <DoctorCalendar />
         ) : tab === "dostepnosc" ? (
           <AvailabilityEditor doctor={doctor} />
+        ) : tab === "urlopy" ? (
+          <TimeOffManager doctor={doctor} />
         ) : tab === "kartoteka" ? (
           <PatientRecords />
         ) : (
@@ -121,12 +117,10 @@ function DoctorCalendar() {
   const [appointments, setAppointments] = useState<Appointment[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const weekEnd = addDays(weekStart, 7);
-
   useEffect(() => {
     let active = true;
     const from = weekStart.toISOString();
-    const to = weekEnd.toISOString();
+    const to = addDays(weekStart, 7).toISOString();
     authorizedFetch<Appointment[]>(
       `/doctor/appointments?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
     )
@@ -147,7 +141,7 @@ function DoctorCalendar() {
     return () => {
       active = false;
     };
-  }, [weekStart, weekEnd, authorizedFetch]);
+  }, [weekStart, authorizedFetch]);
 
   const goToWeek = (offset: number) => {
     setAppointments(null);
@@ -250,17 +244,28 @@ function DoctorCalendar() {
                             {formatTime(appointment.end_at)}{" "}
                             {appointment.patient
                               ? `· ${appointment.patient.first_name} ${appointment.patient.last_name}`
-                              : ""}
+                              : appointment.guest_name
+                                ? `· ${appointment.guest_name} (bez konta)`
+                                : ""}
                           </p>
                           <p className="text-xs text-zinc-500">
                             {appointment.service.name}
                           </p>
                         </div>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_CLASSES[appointment.status]}`}
-                        >
-                          {STATUS_LABELS[appointment.status]}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {appointment.attendance ? (
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-xs font-medium ${ATTENDANCE_CLASSES[appointment.attendance]}`}
+                            >
+                              {ATTENDANCE_LABELS[appointment.attendance]}
+                            </span>
+                          ) : null}
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-xs font-medium ${APPOINTMENT_STATUS_CLASSES[appointment.status]}`}
+                          >
+                            {APPOINTMENT_STATUS_LABELS[appointment.status]}
+                          </span>
+                        </div>
                       </li>
                     ))}
                   </ul>

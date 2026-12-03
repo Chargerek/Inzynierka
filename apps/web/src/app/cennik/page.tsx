@@ -76,7 +76,7 @@ export default function PriceListPage() {
 
         <div className="mt-8 flex justify-center">
           <Link
-            href="/rejestracja"
+            href="/panel/umow"
             className="inline-block rounded-md bg-violet-700 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-violet-600"
           >
             Umów wizytę

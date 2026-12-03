@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     smtp_port: int = 1025
     mail_from: str = "Gabinet Dermatologiczny <noreply@gabinet.local>"
     mail_enabled: bool = True
+    # Adres aplikacji web — doklejany do linków w e-mailach (np. reset hasła)
+    web_base_url: str = "http://localhost:3000"
 
     @property
     def cors_origin_list(self) -> list[str]:

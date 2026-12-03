@@ -27,6 +27,12 @@ class _StubUser:
     def __init__(self, user_id: int = 1) -> None:
         self.id = user_id
         self.role = UserRole.PATIENT
+        self.must_change_password = False
+
+
+class _StubRequest:
+    def __init__(self, path: str = "/appointments/me") -> None:
+        self.url = type("URL", (), {"path": path})()
 
 
 def test_password_roundtrip_and_rejects_wrong_password():
@@ -65,6 +71,7 @@ def test_expired_token_is_rejected():
     )
     try:
         get_current_user(
+            request=_StubRequest(),
             credentials=_StubCredentials(expired),
             db=_StubDb(user=_StubUser()),
         )

@@ -1,4 +1,5 @@
 from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
@@ -7,6 +8,7 @@ from app.models import (
     Appointment,
     AppointmentStatus,
     DoctorProfile,
+    DoctorTimeOff,
     WorkingHours,
 )
 
@@ -15,9 +17,18 @@ BLOCKING_STATUSES = (AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED)
 SLOT_STEP_MINUTES = 15
 BOOKING_HORIZON_DAYS = 60
 
+# Godziny pracy lekarza ustawia się w czasie lokalnym gabinetu (Polska) —
+# sloty liczymy w tej strefie, a w bazie trzymamy je jako timestamptz (UTC).
+CLINIC_TZ = ZoneInfo("Europe/Warsaw")
 
-def get_doctor(db: Session, doctor_id: int) -> DoctorProfile | None:
-    return db.scalar(select(DoctorProfile).where(DoctorProfile.id == doctor_id))
+
+def get_doctor(db: Session, doctor_id: int, *, for_update: bool = False) -> DoctorProfile | None:
+    statement = select(DoctorProfile).where(DoctorProfile.id == doctor_id)
+    if for_update:
+        # Blokada wiersza lekarza serializuje rezerwacje — dwa równoległe
+        # żądania nie umówią nikogo na ten sam termin.
+        statement = statement.with_for_update()
+    return db.scalar(statement)
 
 
 def list_doctors(db: Session) -> list[DoctorProfile]:
@@ -35,7 +46,8 @@ def list_appointments_in_range(
     doctor_id: int,
     day: date,
 ) -> list[Appointment]:
-    day_start = datetime.combine(day, time.min, tzinfo=timezone.utc)
+    # „day" to data lokalna gabinetu — granice doby liczymy w czasie warszawskim
+    day_start = datetime.combine(day, time.min, tzinfo=CLINIC_TZ)
     day_end = day_start + timedelta(days=1)
     return list(
         db.scalars(
@@ -53,12 +65,30 @@ def list_appointments_in_range(
     )
 
 
+def is_day_off(db: Session, doctor_id: int, day: date) -> bool:
+    """Czy lekarz ma tego dnia urlop / nieobecność."""
+    return (
+        db.scalar(
+            select(DoctorTimeOff.id).where(
+                and_(
+                    DoctorTimeOff.doctor_id == doctor_id,
+                    DoctorTimeOff.start_date <= day,
+                    DoctorTimeOff.end_date >= day,
+                )
+            )
+        )
+        is not None
+    )
+
+
 def get_available_slots(
     db: Session,
     doctor: DoctorProfile,
     day: date,
     duration_minutes: int,
 ) -> list[tuple[datetime, datetime]]:
+    if is_day_off(db, doctor.id, day):
+        return []
     weekday = day.weekday()
     working_hours = [
         wh
@@ -82,8 +112,8 @@ def get_available_slots(
 
     slots: list[tuple[datetime, datetime]] = []
     for wh in working_hours:
-        window_start = datetime.combine(day, wh.start_time, tzinfo=timezone.utc)
-        window_end = datetime.combine(day, wh.end_time, tzinfo=timezone.utc)
+        window_start = datetime.combine(day, wh.start_time, tzinfo=CLINIC_TZ)
+        window_end = datetime.combine(day, wh.end_time, tzinfo=CLINIC_TZ)
         cursor = window_start
         while cursor + duration <= window_end:
             candidate_end = cursor + duration
@@ -106,8 +136,13 @@ def is_slot_available(
         return False
     if start_at > datetime.now(timezone.utc) + timedelta(days=BOOKING_HORIZON_DAYS):
         return False
+    # Data, dzień tygodnia i godziny graniczne oceniamy w czasie lokalnym gabinetu
+    local_start = start_at.astimezone(CLINIC_TZ)
+    local_end = end_at.astimezone(CLINIC_TZ)
+    if is_day_off(db, doctor.id, local_start.date()):
+        return False
 
-    weekday = start_at.weekday()
+    weekday = local_start.weekday()
     working_hours = db.scalars(
         select(WorkingHours).where(
             and_(
@@ -116,8 +151,8 @@ def is_slot_available(
             )
         )
     )
-    start_time = start_at.timetz().replace(tzinfo=None)
-    end_time = end_at.timetz().replace(tzinfo=None)
+    start_time = local_start.time()
+    end_time = local_end.time()
     within = any(
         wh.start_time <= start_time and end_time <= wh.end_time
         for wh in working_hours
@@ -125,7 +160,7 @@ def is_slot_available(
     if not within:
         return False
 
-    busy = list_appointments_in_range(db, doctor.id, start_at.date())
+    busy = list_appointments_in_range(db, doctor.id, local_start.date())
     return not _overlaps(start_at, end_at, busy)
 
 

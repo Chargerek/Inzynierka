@@ -121,6 +121,17 @@ function BookingWizard() {
   const minDate = toLocalDateString(new Date());
   const maxDate = toLocalDateString(addDays(new Date(), 60));
 
+  const resetWizard = () => {
+    setBooked(null);
+    setStep(0);
+    setService(null);
+    setDoctor(null);
+    setSlots(null);
+    setSlot(null);
+    setNotes("");
+    setDate(toLocalDateString(addDays(new Date(), 1)));
+  };
+
   if (booked) {
     return (
       <div className="flex flex-1 flex-col">
@@ -137,12 +148,21 @@ function BookingWizard() {
               </span>
               .
             </p>
-            <Link
-              href="/panel"
-              className="mt-2 rounded-md bg-violet-700 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-violet-600"
-            >
-              Wróć do panelu
-            </Link>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={resetWizard}
+                className="rounded-md bg-violet-700 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-violet-600"
+              >
+                Umów kolejną wizytę
+              </button>
+              <Link
+                href="/panel"
+                className="rounded-md border border-zinc-300 bg-white px-6 py-3 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100"
+              >
+                Wróć do panelu
+              </Link>
+            </div>
           </div>
         </section>
       </div>

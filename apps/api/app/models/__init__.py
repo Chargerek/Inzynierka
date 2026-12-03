@@ -1,9 +1,11 @@
 from app.models.tables import (
     Appointment,
     AppointmentStatus,
+    AttendanceStatus,
     BodyFigure,
     BodySide,
     DoctorProfile,
+    DoctorTimeOff,
     FindingPhoto,
     MedicalReport,
     PatientProfile,
@@ -19,9 +21,11 @@ from app.models.tables import (
 __all__ = [
     "Appointment",
     "AppointmentStatus",
+    "AttendanceStatus",
     "BodyFigure",
     "BodySide",
     "DoctorProfile",
+    "DoctorTimeOff",
     "FindingPhoto",
     "MedicalReport",
     "PatientProfile",

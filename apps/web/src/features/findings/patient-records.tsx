@@ -38,7 +38,7 @@ export function PatientRecords() {
   const [search, setSearch] = useState("");
   const [reports, setReports] = useState<ReportSummary[] | null>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
-  const [compare, setCompare] = useState<[number, number] | null>(null);
+  const [compare, setCompare] = useState<number[] | null>(null);
   const [checkedIds, setCheckedIds] = useState<number[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -114,8 +114,8 @@ export function PatientRecords() {
   };
 
   const openCompare = () => {
-    if (!selectedPatient || checkedIds.length !== 2) return;
-    setCompare([checkedIds[0], checkedIds[1]]);
+    if (!selectedPatient || checkedIds.length < 2) return;
+    setCompare([...checkedIds]);
   };
 
   const openReport = (report: ReportSummary) => {
@@ -261,13 +261,13 @@ export function PatientRecords() {
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-violet-200 bg-violet-50 px-5 py-3">
             <p className="text-sm text-violet-900">
               {checkedIds.length === 0
-                ? "Zaznacz dwa raporty na osi czasu, aby porównać je obok siebie."
-                : `Do porównania wybrano: ${checkedIds.length} z 2`}
+                ? "Zaznacz raporty na osi czasu, aby porównać je obok siebie — od najstarszego po lewej do najnowszego po prawej."
+                : `Do porównania wybrano: ${checkedIds.length}`}
             </p>
             <button
               type="button"
               onClick={openCompare}
-              disabled={checkedIds.length !== 2}
+              disabled={checkedIds.length < 2}
               className="rounded-md bg-violet-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-violet-600 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Porównaj wybrane
@@ -289,7 +289,6 @@ export function PatientRecords() {
           <ul className="relative flex flex-col gap-3 before:absolute before:bottom-5 before:left-[7px] before:top-5 before:w-px before:bg-zinc-300">
             {reports.map((report) => {
               const checked = checkedIds.includes(report.id);
-              const checkDisabled = !checked && checkedIds.length >= 2;
               return (
                 <li key={report.id} className="relative pl-7">
                   <span
@@ -332,21 +331,12 @@ export function PatientRecords() {
                     <span className="flex shrink-0 flex-col items-end gap-2 p-5 pl-0">
                       {patientId !== null && reports.length >= 2 ? (
                         <label
-                          className={`flex items-center gap-1.5 text-xs font-medium ${
-                            checkDisabled
-                              ? "cursor-not-allowed text-zinc-400"
-                              : "cursor-pointer text-zinc-600"
-                          }`}
-                          title={
-                            checkDisabled
-                              ? "Można porównać tylko dwa raporty naraz"
-                              : "Zaznacz do porównania"
-                          }
+                          className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-zinc-600"
+                          title="Zaznacz do porównania"
                         >
                           <input
                             type="checkbox"
                             checked={checked}
-                            disabled={checkDisabled}
                             onChange={() => toggleCompare(report.id)}
                             className="h-3.5 w-3.5 accent-violet-700"
                           />

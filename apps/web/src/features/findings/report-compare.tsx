@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuth, useAuthorizedFetch } from "@/features/auth/auth-context";
 import { ApiError } from "@/lib/api";
@@ -19,17 +19,28 @@ import { PhotoLightbox } from "./photo-lightbox";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
+function pluralReports(count: number) {
+  if (count === 1) return "raport";
+  const lastDigit = count % 10;
+  const lastTwo = count % 100;
+  if (lastDigit >= 2 && lastDigit <= 4 && (lastTwo < 12 || lastTwo > 14)) {
+    return "raporty";
+  }
+  return "raportów";
+}
+
 export function ReportCompare({
   patient,
   reportIds,
   onBack,
 }: {
   patient: PatientSummary;
-  reportIds: [number, number];
+  reportIds: number[];
   onBack: () => void;
 }) {
   const authorizedFetch = useAuthorizedFetch();
   const [reports, setReports] = useState<MedicalReport[] | null>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState<BodySide>("front");
   const [selected, setSelected] = useState<{
     reportId: number;
@@ -68,6 +79,18 @@ export function ReportCompare({
     setSide(finding.side);
   };
 
+  const scrollStrip = (direction: -1 | 1) => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const panelWidth =
+      strip.querySelector<HTMLElement>("[data-compare-panel]")?.offsetWidth ??
+      strip.clientWidth / 2;
+    const step = panelWidth + 24;
+    const current = Math.round(strip.scrollLeft / step);
+    const target = Math.max(0, (current + direction) * step);
+    strip.scrollTo({ left: target, behavior: "instant" });
+  };
+
   if (error) {
     return (
       <div className="flex flex-col gap-4">
@@ -83,9 +106,12 @@ export function ReportCompare({
     return <p className="text-sm text-zinc-500">Ładowanie porównania…</p>;
   }
 
-  const [older, newer] = reports;
+  const older = reports[0];
+  const newer = reports[reports.length - 1];
   const findingsDelta = newer.findings.length - older.findings.length;
   const photosDelta = newer.photos.length - older.photos.length;
+  const mixedFigures =
+    new Set(reports.map((report) => report.body_figure)).size > 1;
 
   return (
     <div className="flex flex-col gap-6">
@@ -96,7 +122,8 @@ export function ReportCompare({
             Porównanie dokumentacji
           </h2>
           <p className="mt-1 text-sm text-zinc-600">
-            {patient.first_name} {patient.last_name} ·{" "}
+            {patient.first_name} {patient.last_name} · {reports.length}{" "}
+            {pluralReports(reports.length)} ·{" "}
             <span className="first-letter:uppercase">
               {formatDate(older.created_at)}
             </span>{" "}
@@ -143,28 +170,66 @@ export function ReportCompare({
           <strong>{newer.photos.length}</strong> (
           {photosDelta > 0 ? `+${photosDelta}` : photosDelta})
         </span>
-        {older.body_figure !== newer.body_figure ? (
+        {mixedFigures ? (
           <span className="font-medium">
-            Uwaga: raporty mają różne sylwetki (
-            {older.body_figure === "female" ? "kobieta" : "mężczyzna"} vs{" "}
-            {newer.body_figure === "female" ? "kobieta" : "mężczyzna"}).
+            Uwaga: raporty mają różne sylwetki (kobieta / mężczyzna).
           </span>
         ) : null}
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-zinc-500">
+          Najstarszy raport po lewej, najnowszy po prawej — przewijaj taśmę,
+          aby zobaczyć kolejne.
+        </p>
+        {reports.length > 2 ? (
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => scrollStrip(-1)}
+              aria-label="Przewiń do starszych raportów"
+              className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100"
+            >
+              ← Starsze
+            </button>
+            <button
+              type="button" onClick={() => scrollStrip(1)}
+              aria-label="Przewiń do nowszych raportów"
+              className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100"
+            >
+              Nowsze →
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      <div
+        ref={stripRef}
+        className="flex snap-x snap-proximity gap-6 overflow-x-auto pb-2"
+      >
         {reports.map((report, index) => (
-          <ComparePanel
+          <div
             key={report.id}
-            report={report}
-            label={index === 0 ? "Wcześniejszy" : "Późniejszy"}
-            side={side}
-            selectedFindingId={
-              selected?.reportId === report.id ? selected.findingId : null
-            }
-            onFindingClick={(finding) => handleFindingClick(report.id, finding)}
-            onPhotoOpen={setPreviewUrl}
-          />
+            data-compare-panel
+            className="w-[calc((100%-1.5rem)/2)] min-w-[24rem] shrink-0 snap-start"
+          >
+            <ComparePanel
+              report={report}
+              label={
+                reports.length === 2
+                  ? index === 0
+                    ? "Wcześniejszy"
+                    : "Późniejszy"
+                  : `${index + 1} z ${reports.length}`
+              }
+              side={side}
+              selectedFindingId={
+                selected?.reportId === report.id ? selected.findingId : null
+              }
+              onFindingClick={(finding) => handleFindingClick(report.id, finding)}
+              onPhotoOpen={setPreviewUrl}
+            />
+          </div>
         ))}
       </div>
 
@@ -203,7 +268,7 @@ function ComparePanel({
   onPhotoOpen: (url: string) => void;
 }) {
   return (
-    <section className="flex min-w-0 flex-col gap-5 rounded-lg border border-zinc-200 bg-white p-5">
+    <section className="flex h-full min-w-0 flex-col gap-5 rounded-lg border border-zinc-200 bg-white p-5">
       <header>
         <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-semibold text-violet-800">
           {label}

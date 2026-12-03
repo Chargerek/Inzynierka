@@ -55,8 +55,39 @@ USERS = [
 ]
 
 
+RECEPTION_ACCOUNT = {
+    "email": "recepcja@gabinet.pl",
+    "first_name": "Katarzyna",
+    "last_name": "Malinowska",
+    "phone": "500300400",
+}
+
+
+def _ensure_reception_account(session) -> None:
+    """Konto recepcji dokładamy także do już zainicjalizowanych baz —
+    pełny seed (usługi, wizyty, raporty) nadal tylko na czystej bazie."""
+    if (
+        session.scalar(select(User.id).where(User.email == RECEPTION_ACCOUNT["email"]))
+        is not None
+    ):
+        return
+    session.add(
+        User(
+            email=RECEPTION_ACCOUNT["email"],
+            password_hash=hash_password(DEMO_PASSWORD),
+            role=UserRole.RECEPTIONIST,
+            first_name=RECEPTION_ACCOUNT["first_name"],
+            last_name=RECEPTION_ACCOUNT["last_name"],
+            phone=RECEPTION_ACCOUNT["phone"],
+            consent_at=datetime.now(timezone.utc),
+        )
+    )
+    session.commit()
+
+
 def seed() -> None:
     with SessionLocal() as session:
+        _ensure_reception_account(session)
         existing = session.scalar(select(User).where(User.email == "admin@gabinet.pl"))
         if existing is not None:
             return
