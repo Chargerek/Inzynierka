@@ -33,8 +33,6 @@ from app.services.email import (
     send_email,
 )
 
-CANCELLATION_NOTICE = timedelta(hours=24)
-
 router = APIRouter(tags=["appointments"])
 
 
@@ -65,6 +63,8 @@ def _to_read(appointment: Appointment, *, include_doctor: bool = True, include_p
         service=ServiceRead.model_validate(appointment.service),
         doctor=doctor,
         patient=patient,
+        guest_name=appointment.guest_name,
+        attendance=appointment.attendance,
     )
 
 
@@ -100,7 +100,7 @@ def create_appointment(
     user: User = Depends(require_role(UserRole.PATIENT)),
 ):
     patient = _get_patient_profile(db, user)
-    doctor = get_doctor(db, body.doctor_id)
+    doctor = get_doctor(db, body.doctor_id, for_update=True)
     if doctor is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -148,7 +148,9 @@ def create_appointment(
 )
 def run_reminders(
     db: Session = Depends(get_db),
-    user: User = Depends(require_role(UserRole.DERMATOLOGIST, UserRole.ADMIN)),
+    user: User = Depends(
+        require_role(UserRole.DERMATOLOGIST, UserRole.ADMIN, UserRole.RECEPTIONIST)
+    ),
 ):
     """Dev: wysyła przypomnienia 24 h przed wizytą (brak crona w demo)."""
     now = datetime.now(timezone.utc)
@@ -205,7 +207,9 @@ def list_doctor_appointments(
     from_: datetime = Query(alias="from"),
     to: datetime = Query(),
     db: Session = Depends(get_db),
-    user: User = Depends(require_role(UserRole.DERMATOLOGIST, UserRole.ADMIN)),
+    user: User = Depends(
+        require_role(UserRole.DERMATOLOGIST, UserRole.ADMIN, UserRole.RECEPTIONIST)
+    ),
 ):
     if to < from_:
         raise HTTPException(
@@ -216,6 +220,7 @@ def list_doctor_appointments(
         doctor = _get_doctor_profile(db, user)
         doctor_id = doctor.id
     else:
+        # admin i recepcja widzą kalendarz wszystkich lekarzy
         doctor_id = None
     statement = (
         select(Appointment)
@@ -229,7 +234,11 @@ def list_doctor_appointments(
         statement = statement.where(Appointment.doctor_id == doctor_id)
     appointments = db.scalars(statement)
     return [
-        _to_read(appointment, include_doctor=False, include_patient=True)
+        _to_read(
+            appointment,
+            include_doctor=user.role != UserRole.DERMATOLOGIST,
+            include_patient=True,
+        )
         for appointment in appointments
     ]
 
@@ -262,6 +271,7 @@ def cancel_appointment(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Nie możesz odwołać wizyty innego lekarza.",
             )
+    # admin i recepcja mogą odwołać każdą wizytę (np. na prośbę pacjenta)
 
     if appointment.status in (AppointmentStatus.CANCELLED, AppointmentStatus.COMPLETED):
         raise HTTPException(
@@ -273,20 +283,22 @@ def cancel_appointment(
         start_at = appointment.start_at
         if start_at.tzinfo is None:
             start_at = start_at.replace(tzinfo=timezone.utc)
-        if start_at - datetime.now(timezone.utc) < CANCELLATION_NOTICE:
+        if start_at <= datetime.now(timezone.utc):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Wizytę można odwołać najpóźniej 24 godziny przed terminem.",
+                detail="Nie można odwołać wizyty, która już się rozpoczęła.",
             )
 
     appointment.status = AppointmentStatus.CANCELLED
     db.commit()
     db.refresh(appointment)
-    # treść budujemy, póki sesja DB jest otwarta; wysyłka w tle
-    subject, body_text = cancellation_notice(appointment)
-    background_tasks.add_task(
-        send_email, appointment.patient.user.email, subject, body_text
-    )
+    # wizyta gościa bez konta nie ma adresu e-mail — pomijamy powiadomienie
+    if appointment.patient is not None:
+        # treść budujemy, póki sesja DB jest otwarta; wysyłka w tle
+        subject, body_text = cancellation_notice(appointment)
+        background_tasks.add_task(
+            send_email, appointment.patient.user.email, subject, body_text
+        )
     return _to_read(
         appointment,
         include_patient=user.role != UserRole.PATIENT,

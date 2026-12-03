@@ -5,14 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { useAuth } from "@/features/auth/auth-context";
+import { HOME_BY_ROLE } from "@/features/auth/role-guard";
 import { ApiError } from "@/lib/api";
-import type { UserRole } from "@/lib/types";
-
-const HOME_BY_ROLE: Record<UserRole, string> = {
-  patient: "/panel",
-  dermatologist: "/doctor",
-  admin: "/admin",
-};
 
 export default function LoginPage() {
   const { login, user } = useAuth();
@@ -23,7 +17,13 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (user) router.replace(HOME_BY_ROLE[user.role]);
+    if (user) {
+      router.replace(
+        user.must_change_password
+          ? "/zmiana-hasla"
+          : HOME_BY_ROLE[user.role],
+      );
+    }
   }, [user, router]);
 
   if (user) return null;
@@ -34,7 +34,11 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const loggedIn = await login({ email: email.trim(), password });
-      router.replace(HOME_BY_ROLE[loggedIn.role]);
+      router.replace(
+        loggedIn.must_change_password
+          ? "/zmiana-hasla"
+          : HOME_BY_ROLE[loggedIn.role],
+      );
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -103,6 +107,15 @@ export default function LoginPage() {
         </form>
 
           <p className="mt-6 text-center text-sm text-zinc-600">
+            Nie pamiętasz hasła?{" "}
+            <Link
+              href="/reset-hasla"
+              className="font-medium text-zinc-900 underline underline-offset-4"
+            >
+              Zresetuj hasło
+            </Link>
+          </p>
+          <p className="mt-2 text-center text-sm text-zinc-600">
             Nie masz konta?{" "}
             <Link
               href="/rejestracja"

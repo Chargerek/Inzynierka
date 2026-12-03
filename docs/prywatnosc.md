@@ -1,7 +1,7 @@
 # Notatka o prywatności i bezpieczeństwie danych
 
 Aplikacja jest projektem **demonstracyjnym** (inżynierskim) uruchamianym lokalnie w Dockerze.
-Nie jest to system produkcyjny do prowadzenia dokumentacji medycznej.
+Nie jest to jeszcze system produkcyjny do prowadzenia dokumentacji medycznej.
 
 ## Jakie dane przechowujemy
 

@@ -22,6 +22,8 @@ type AuthContextValue = {
   login: (payload: LoginPayload) => Promise<User>;
   register: (payload: RegisterPayload) => Promise<User>;
   logout: () => void;
+  /** Ponownie pobiera /auth/me — np. po zmianie hasła czy danych profilu */
+  refreshUser: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -106,9 +108,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [login],
   );
 
+  const refreshUser = useCallback(async () => {
+    const stored = window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!stored) {
+      return;
+    }
+    const me = await apiFetch<User>("/auth/me", {
+      token: stored,
+      onUnauthorized: logout,
+    });
+    setUser(me);
+  }, [logout]);
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user, token, loading, login, register, logout }),
-    [user, token, loading, login, register, logout],
+    () => ({ user, token, loading, login, register, logout, refreshUser }),
+    [user, token, loading, login, register, logout, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -125,7 +139,7 @@ export function useAuth(): AuthContextValue {
 export function useAuthorizedFetch() {
   const { token, logout } = useAuth();
   return useCallback(
-    <T,>(path: string, options: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown } = {}) =>
+    <T,>(path: string, options: { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown } = {}) =>
       apiFetch<T>(path, { ...options, token, onUnauthorized: logout }),
     [token, logout],
   );

@@ -1,4 +1,4 @@
-export type UserRole = "patient" | "dermatologist" | "admin";
+export type UserRole = "patient" | "dermatologist" | "admin" | "receptionist";
 
 export type Sex = "male" | "female";
 
@@ -10,6 +10,7 @@ export type User = {
   last_name: string;
   phone: string | null;
   sex: Sex | null;
+  must_change_password: boolean;
 };
 
 export type TokenResponse = {
@@ -78,10 +79,25 @@ export type AppointmentStatus =
   | "cancelled"
   | "completed";
 
+export type AttendanceStatus = "present" | "absent";
+
+export type TimeOff = {
+  id: number;
+  doctor_id: number;
+  start_date: string;
+  end_date: string;
+  reason: string | null;
+};
+
 export type PatientSummary = {
   id: number;
   first_name: string;
   last_name: string;
+};
+
+export type ReminderRunResult = {
+  candidates: number;
+  sent: number;
 };
 
 export type Appointment = {
@@ -93,6 +109,18 @@ export type Appointment = {
   service: Service;
   doctor: Doctor | null;
   patient: PatientSummary | null;
+  /** Wizyta telefoniczna bez konta — nazwisko spisane przez recepcję */
+  guest_name: string | null;
+  /** Obecność odhaczona przez recepcję (null = jeszcze nie odhaczono) */
+  attendance: AttendanceStatus | null;
+};
+
+export type ReceptionPatient = {
+  id: number;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone: string | null;
 };
 
 export type AdminCreateUserPayload = {
@@ -105,6 +133,7 @@ export type AdminCreateUserPayload = {
   sex?: Sex | null;
   specialization?: string;
   bio?: string | null;
+  must_change_password?: boolean;
 };
 
 export type AdminPatient = {
@@ -128,7 +157,31 @@ export type AdminUser = {
   first_name: string;
   last_name: string;
   phone: string | null;
+  sex: Sex | null;
   created_at: string;
+};
+
+export type AdminUpdateUserPayload = {
+  first_name?: string;
+  last_name?: string;
+  email?: string;
+  phone?: string | null;
+  sex?: Sex;
+  new_password?: string;
+  must_change_password?: boolean;
+};
+
+export type AdminUpdateDoctorPayload = {
+  specialization?: string;
+  bio?: string | null;
+};
+
+export type AdminUpdatePatientPayload = {
+  first_name?: string;
+  last_name?: string;
+  phone?: string | null;
+  sex?: Sex;
+  birth_date?: string;
 };
 
 export type BodySide = "front" | "back";

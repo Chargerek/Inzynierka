@@ -3,6 +3,7 @@ from datetime import date, datetime, time
 from decimal import Decimal
 
 from sqlalchemy import (
+    Boolean,
     Date,
     DateTime,
     Enum,
@@ -29,6 +30,7 @@ class UserRole(str, enum.Enum):
     PATIENT = "patient"
     DERMATOLOGIST = "dermatologist"
     ADMIN = "admin"
+    RECEPTIONIST = "receptionist"
 
 
 class AppointmentStatus(str, enum.Enum):
@@ -36,6 +38,12 @@ class AppointmentStatus(str, enum.Enum):
     CONFIRMED = "confirmed"
     CANCELLED = "cancelled"
     COMPLETED = "completed"
+
+
+class AttendanceStatus(str, enum.Enum):
+    """Obecność odhaczana przez recepcję w planie dnia (NULL = jeszcze nie odhaczono)."""
+    PRESENT = "present"
+    ABSENT = "absent"
 
 
 class BodySide(str, enum.Enum):
@@ -69,6 +77,11 @@ class User(Base):
         Enum(Sex, name="user_sex", values_callable=_enum_values)
     )
     consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # True = hasło startowe od recepcji/admina — wymuszamy zmianę przy pierwszym logowaniu
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Reset hasła przez e-mail — trzymamy hash tokenu, nie sam token
+    password_reset_token_hash: Mapped[str | None] = mapped_column(String(64))
+    password_reset_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     patient_profile: Mapped["PatientProfile | None"] = relationship(back_populates="user")
@@ -99,6 +112,7 @@ class DoctorProfile(Base):
     user: Mapped[User] = relationship(back_populates="doctor_profile")
     working_hours: Mapped[list["WorkingHours"]] = relationship(back_populates="doctor")
     appointments: Mapped[list["Appointment"]] = relationship(back_populates="doctor")
+    time_off: Mapped[list["DoctorTimeOff"]] = relationship(back_populates="doctor")
 
 
 class WorkingHours(Base):
@@ -111,6 +125,20 @@ class WorkingHours(Base):
     end_time: Mapped[time] = mapped_column(Time)
 
     doctor: Mapped[DoctorProfile] = relationship(back_populates="working_hours")
+
+
+class DoctorTimeOff(Base):
+    """Urlop / nieobecność lekarza — w te dni system nie pokazuje wolnych terminów."""
+
+    __tablename__ = "doctor_time_off"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    doctor_id: Mapped[int] = mapped_column(ForeignKey("doctor_profiles.id"))
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+    reason: Mapped[str | None] = mapped_column(String(200))
+
+    doctor: Mapped[DoctorProfile] = relationship(back_populates="time_off")
 
 
 class Service(Base):
@@ -129,7 +157,8 @@ class Appointment(Base):
     __table_args__ = (Index("ix_appointments_doctor_id_start_at", "doctor_id", "start_at"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    patient_id: Mapped[int] = mapped_column(ForeignKey("patient_profiles.id"))
+    # NULL = wizyta telefoniczna bez konta (umówiona przez recepcję)
+    patient_id: Mapped[int | None] = mapped_column(ForeignKey("patient_profiles.id"))
     doctor_id: Mapped[int] = mapped_column(ForeignKey("doctor_profiles.id"))
     service_id: Mapped[int] = mapped_column(ForeignKey("services.id"))
     start_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -140,8 +169,14 @@ class Appointment(Base):
     )
     notes: Mapped[str | None] = mapped_column(Text)
     reminder_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Imię i nazwisko gościa bez konta (wizyta telefoniczna)
+    guest_name: Mapped[str | None] = mapped_column(String(200))
+    # Obecność odhaczana przez recepcję (NULL = nie odhaczono)
+    attendance: Mapped[AttendanceStatus | None] = mapped_column(
+        Enum(AttendanceStatus, name="attendance_status", values_callable=_enum_values)
+    )
 
-    patient: Mapped[PatientProfile] = relationship(back_populates="appointments")
+    patient: Mapped[PatientProfile | None] = relationship(back_populates="appointments")
     doctor: Mapped[DoctorProfile] = relationship(back_populates="appointments")
     service: Mapped[Service] = relationship(back_populates="appointments")
     findings: Mapped[list["SkinFinding"]] = relationship(back_populates="appointment")

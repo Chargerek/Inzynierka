@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -30,6 +30,7 @@ def create_access_token(user: User) -> str:
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
@@ -55,6 +56,17 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Użytkownik nie istnieje.",
+        )
+    # Wymuszona zmiana hasła po stronie serwera — samo przekierowanie w UI
+    # dałoby się obejść bezpośrednim wywołaniem API. Dozwolone zostają tylko
+    # endpointy potrzebne do zmiany hasła i odczytu własnego konta.
+    if user.must_change_password and request.url.path not in (
+        "/auth/me",
+        "/auth/change-password",
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Przed pierwszym użyciem konta ustaw własne hasło.",
         )
     return user
 

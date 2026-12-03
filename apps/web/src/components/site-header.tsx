@@ -15,6 +15,7 @@ const ROLE_LABELS: Record<UserRole, string> = {
   patient: "Pacjent",
   dermatologist: "Lekarz",
   admin: "Administrator",
+  receptionist: "Recepcja",
 };
 
 const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
@@ -27,6 +28,11 @@ const NAV_BY_ROLE: Record<UserRole, NavItem[]> = {
   ],
   admin: [
     { href: "/admin", label: "Administracja" },
+    { href: "/recepcja", label: "Recepcja" },
+    { href: "/cennik", label: "Cennik" },
+  ],
+  receptionist: [
+    { href: "/recepcja", label: "Panel recepcji" },
     { href: "/cennik", label: "Cennik" },
   ],
 };

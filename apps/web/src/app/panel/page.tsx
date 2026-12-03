@@ -136,7 +136,7 @@ function PatientPanel() {
                 href="/panel/umow"
                 className="font-medium text-zinc-900 underline underline-offset-4"
               >
-                Umów pierwszą wizytę
+                {past.length === 0 ? "Umów pierwszą wizytę" : "Umów wizytę"}
               </Link>
               .
             </div>

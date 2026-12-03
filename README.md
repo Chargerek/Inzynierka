@@ -1,6 +1,21 @@
 # Inżynierka
 
-Aplikacja webowa do rezerwacji wizyt i dokumentacji dermatologicznej.
+System do obsługi gabinetu dermatologicznego: pacjenci rezerwują wizyty online,
+a lekarz dokumentuje zmiany skórne na interaktywnej mapie ciała (ze zdjęciami
+i porównywaniem raportów między wizytami). Obsługuje cztery role — pacjent,
+dermatolog, recepcja i administrator — oraz powiadomienia e-mail o rezerwacji,
+odwołaniu i przypomnieniu 24 h przed wizytą. Całość uruchamia się jedną
+komendą `docker compose up --build`, z gotowymi kontami demo.
+
+## Jak to działa
+
+- **Frontend** (`apps/web` — Next.js, TypeScript, Tailwind): interfejs w
+  przeglądarce na http://localhost:3000, komunikuje się z API przez REST/JSON.
+- **Backend** (`apps/api` — FastAPI, Python): REST API na
+  http://localhost:8000 — logika rezerwacji i kartoteki, autoryzacja JWT
+  z kontrolą ról, wysyłka e-maili.
+- **Baza danych** — PostgreSQL 16; migracje (Alembic) i dane demo wstawiane
+  automatycznie przy starcie. **Mailpit** przechwytuje e-maile w trybie dev.
 
 ## Wymagania
 
@@ -9,7 +24,6 @@ Aplikacja webowa do rezerwacji wizyt i dokumentacji dermatologicznej.
 ## Uruchomienie (główna ścieżka)
 
 ```powershell
-cd C:\Users\damia\source\repos\Inzynierka
 copy .env.example .env
 docker compose up --build
 ```
@@ -37,6 +51,7 @@ Przy starcie kontenera `api` Alembic wykonuje migracje, a potem skrypt seed wsta
 | Dermatolog | lekarz@gabinet.pl | Demo123! |
 | Pacjent | jan.nowak@gabinet.pl | Demo123! |
 | Pacjentka | maria.wisniewska@gabinet.pl | Demo123! |
+| Recepcja | recepcja@gabinet.pl | Demo123! |
 
 Ręcznie (np. po nowej migracji):
 
@@ -55,52 +70,4 @@ docker compose down
 Skrót zasad (role, zgoda przy rejestracji, limity i weryfikacja uploadów, bcrypt):
 [docs/prywatnosc.md](docs/prywatnosc.md).
 
-## Testy
 
-API (pytest — jednostkowe i dymne HTTP na izolowanej bazie `inzynierka_test`):
-
-```powershell
-docker compose exec api python -m pytest tests/ -q
-```
-
-E2E (Playwright — rezerwacja i mapa ciała; wymaga działającego `docker compose up`):
-
-```powershell
-cd apps/web
-npx playwright install chromium   # tylko za pierwszym razem
-npm run test:e2e
-```
-
-Kolekcja API do importu w Postmanie/Insomni: [docs/openapi.json](docs/openapi.json)
-(eksport: `curl.exe -s http://localhost:8000/openapi.json -o docs/openapi.json`).
-
-## Struktura
-
-```
-apps/web  — Next.js (TypeScript + Tailwind)
-apps/api  — FastAPI (REST API, Python)
-```
-
-## Development bez pełnego Compose (opcjonalnie)
-
-API lokalnie (wymaga Pythona + venv):
-
-```powershell
-cd apps\api
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
-```
-
-Frontend lokalnie (wymaga Node.js):
-
-```powershell
-cd apps\web
-npm install
-npm run dev
-```
-
-## Plan pracy
-
-Szczegóły etapów: `Plan.md`.
